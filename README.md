@@ -5,6 +5,18 @@ Lenovo-Kartonetikett) oder manueller Eingabe. Einträge werden fortlaufend
 nummeriert, lokal im Browser gespeichert (localStorage) und können als CSV
 exportiert werden.
 
+## Online nutzen
+
+Die App ist über **GitHub Pages** veröffentlicht und unter dieser Adresse
+erreichbar:
+
+**https://europagymnasium-auhof-linz.github.io/seriennummern-scanner/**
+
+Am Handy die Seite öffnen, die Kamera erlauben und die App über „Zum
+Startbildschirm hinzufügen“ installieren. Nach dem ersten Aufruf funktioniert
+sie auch offline. Die erfassten Seriennummern bleiben nur im Browser des
+jeweiligen Geräts gespeichert und werden nicht an einen Server übertragen.
+
 ## Dateien
 
 | Datei | Zweck |
@@ -35,10 +47,13 @@ der Apache License 2.0. Details stehen in
 
 ## Betrieb
 
-Die Kamera und der Service Worker funktionieren nur über **HTTPS** (oder
-`localhost`). Einfach alle Dateien gemeinsam auf einen Webserver legen und
-`index.html` aufrufen.
+GitHub Pages veröffentlicht den Branch `main` direkt. Jeder Push auf `main`
+ist nach wenigen Minuten unter der Pages-Adresse online.
 
 Nach Änderungen an den App-Dateien die Cache-Version in `sw.js`
 (`const CACHE = "seriennr-scanner-vN"`) erhöhen, damit installierte Apps das
 Update laden.
+
+Für einen eigenen Server: Die Kamera und der Service Worker funktionieren nur
+über **HTTPS** (oder `localhost`). Alle Dateien gemeinsam auf den Webserver
+legen und `index.html` aufrufen.
