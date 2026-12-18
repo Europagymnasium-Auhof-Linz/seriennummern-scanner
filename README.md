@@ -1,9 +1,23 @@
 # seriennummern-scanner
 
 Progressive Web App zum Erfassen von Seriennummern per Kamera (Barcode, QR-Code,
-Lenovo-Kartonetikett) oder manueller Eingabe. Einträge werden fortlaufend
-nummeriert, lokal im Browser gespeichert (localStorage) und können als CSV
-exportiert werden.
+Lenovo- oder Medion-Kartonetikett) oder manueller Eingabe. Einträge werden
+fortlaufend nummeriert, lokal im Browser gespeichert (localStorage) und können
+als CSV exportiert werden.
+
+## Scan-Modi
+
+| Modus | Liest | Ergebnis |
+|---|---|---|
+| Barcode | Code128 | der Inhalt des Barcodes, optional mit Längen-Filter |
+| QR-Code | QR | der Inhalt des QR-Codes, optional mit Längen-Filter |
+| Lenovo-SN | alle Barcodes des Lenovo-Kartonetiketts ((S)SN, SN.MO, MTM.SN, SN) | die 8-stellige Seriennummer; WMAC u. a. werden ignoriert |
+| Medion-SN | den Code128 unter „S/N“ auf dem Medion-Karton (z. B. Modell E126_IDN126) | die 8-stellige Seriennummer, z. B. `LADBN71E`; andere Codes werden ignoriert |
+
+Im Medion-Modus zoomt die Kamera 2-fach heran, wenn das Handy es unterstützt
+(Android/Chrome; bei iPhones meist nicht). Der Barcode ist nur rund 2,5 cm
+breit. Mit Zoom reicht ein Abstand von 15–20 cm, in dem die Kamera noch scharf
+stellt.
 
 ## Online nutzen
 

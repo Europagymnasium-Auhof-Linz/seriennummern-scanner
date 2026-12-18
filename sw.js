@@ -2,7 +2,7 @@
 // Strategie: App-Dateien beim Installieren cachen (cache-first),
 // alles andere (z. B. die Scan-Bibliothek vom CDN) zur Laufzeit nachcachen.
 
-const CACHE = "seriennr-scanner-v7";
+const CACHE = "seriennr-scanner-v8";
 
 // Lokale App-Dateien, die fest mitgecacht werden.
 const APP_DATEIEN = [

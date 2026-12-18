@@ -99,9 +99,10 @@
   .btn-reihe { display: flex; gap: 10px; margin-bottom: 12px; }
   .btn-reihe button { flex: 1; }
 
-  /* ---------- Modus-Umschalter (Barcode / QR) ---------- */
-  .modus-reihe { display: flex; gap: 10px; margin-bottom: 12px; }
-  .modus-reihe button { flex: 1; }
+  /* ---------- Modus-Umschalter (Barcode / QR / Lenovo / Medion) ---------- */
+  /* Vier Buttons: zwei pro Zeile, damit die Beschriftung am Handy passt. */
+  .modus-reihe { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+  .modus-reihe button { flex: 1 1 calc(50% - 5px); }
   .modus-btn {
     background: var(--grau);
     color: var(--grau-dunkel);
@@ -323,13 +324,24 @@
     <button id="btn-modus-barcode" class="modus-btn" type="button">Barcode</button>
     <button id="btn-modus-qr" class="modus-btn" type="button">QR-Code</button>
     <button id="btn-modus-lenovo" class="modus-btn" type="button">Lenovo-SN</button>
+    <button id="btn-modus-medion" class="modus-btn" type="button">Medion-SN</button>
   </div>
   <!-- Erklärung nur im Lenovo-Modus sichtbar -->
   <p id="lenovo-hinweis" class="filter-hinweis nur-ohne-kamera" hidden>
     Lenovo-Modus: Aus allen Barcodes des Kartonetiketts ((S)SN, SN.MO, MTM.SN, SN)
     wird automatisch die 8-stellige Seriennummer herausgelöst. WMAC und andere
     Codes werden ignoriert. Der Längen-Filter ist in diesem Modus aus.
-    <br /><span id="lenovo-diag"></span>
+    <br /><span class="modus-diag"></span>
+  </p>
+  <!-- Erklärung nur im Medion-Modus sichtbar -->
+  <p id="medion-hinweis" class="filter-hinweis nur-ohne-kamera" hidden>
+    Medion-Modus: Liest nur den Barcode unter „S/N“ auf dem Medion-Karton
+    (Code128, genau 8 Zeichen, z. B. LADBN71E). Andere Codes werden ignoriert.
+    Die Kamera zoomt automatisch 2-fach heran, sofern das Handy das kann:
+    Handy ca. 15–20 cm vor das Etikett halten. Erscheint ein heller Rahmen, den
+    Barcode so halten, dass er den Rahmen fast ausfüllt. Der Längen-Filter ist
+    in diesem Modus aus.
+    <br /><span class="modus-diag"></span>
   </p>
 
   <!--
@@ -494,7 +506,7 @@ function speichereFilter() {
 
 // Prüft, ob die Zeichenlänge des ausgelesenen Textes exakt passt.
 function laengeErlaubt(text) {
-  if (scanModus === "lenovo") return true;          // Lenovo-Modus: SN ist immer 8-stellig
+  if (istSnModus()) return true;                    // Lenovo/Medion: SN ist immer 8-stellig
   if (filterLaenge <= 0) return true;               // keine Begrenzung
   return (text || "").trim().length === filterLaenge;
 }
@@ -508,23 +520,30 @@ function beschreibeErlaubteLaenge() {
 // ---------- Scan-Modus (Barcode / QR) ----------
 // Bestimmt, welches einzelne Code-Format erkannt wird. Getrennt gespeichert.
 const MODUS_KEY = "seriennummern_modus_v1";
-let scanModus = "barcode";   // "barcode" (Code128), "qr" oder "lenovo"
+let scanModus = "barcode";   // "barcode" (Code128), "qr", "lenovo" oder "medion"
+const MODI = ["barcode", "qr", "lenovo", "medion"];
 
 function ladeModus() {
   try {
     const m = localStorage.getItem(MODUS_KEY);
-    if (m === "qr" || m === "barcode" || m === "lenovo") scanModus = m;
+    if (MODI.includes(m)) scanModus = m;
   } catch (e) { scanModus = "barcode"; }
+}
+
+// Modi, in denen aus dem Code eine 8-stellige Seriennummer herausgelöst wird.
+function istSnModus() {
+  return scanModus === "lenovo" || scanModus === "medion";
 }
 
 function speichereModus() {
   localStorage.setItem(MODUS_KEY, scanModus);
 }
 
-// Beschriftung für Statusmeldungen ("Barcode" / "QR-Code" / "Lenovo-Etikett").
+// Beschriftung für Statusmeldungen ("Barcode" / "QR-Code" / "Lenovo-Etikett" / "Medion-Etikett").
 function modusLabel() {
   if (scanModus === "qr") return "QR-Code";
   if (scanModus === "lenovo") return "Lenovo-Etikett";
+  if (scanModus === "medion") return "Medion-Etikett";
   return "Barcode";
 }
 
@@ -570,6 +589,28 @@ function extrahiereLenovoSN(roh) {
 
   // WMAC (12 Hex, evtl. mit Kennung "M") und alles andere: keine SN.
   return null;
+}
+
+// ---------- Medion-Modus: Seriennummer vom Medion-Kartonetikett ----------
+// Medion-Etiketten (z. B. Modell E126_IDN126, hergestellt für Lenovo) tragen
+// genau EINEN Code128-Barcode unter „S/N:“. Er enthält nur die 8-stellige
+// Seriennummer, z. B. "LADBN71E". MTM und Akkudaten stehen nur als Text da.
+// Gibt die SN zurück oder null, wenn der Code nicht genau so aussieht.
+function extrahiereMedionSN(roh) {
+  const s = (roh || "").trim().toUpperCase();
+  return LENOVO_SN_MUSTER.test(s) ? s : null;
+}
+
+// SN passend zum aktuellen Modus herauslösen (null = keine SN im Code).
+function extrahiereSN(roh) {
+  if (scanModus === "lenovo") return extrahiereLenovoSN(roh);
+  if (scanModus === "medion") return extrahiereMedionSN(roh);
+  return null;
+}
+
+// Name des Etiketts für Meldungen wie „keine Medion-Seriennummer“.
+function snHersteller() {
+  return scanModus === "medion" ? "Medion" : "Lenovo";
 }
 
 // ---------- Hilfsfunktionen ----------
@@ -805,15 +846,15 @@ function exportiereCSV() {
 
 // Kleine Diagnosezeile (welcher Erkennungspfad, welche Formate) – hilft beim
 // Eingrenzen, wenn ein Etikett nicht gelesen wird.
-const lenovoDiagEl = document.getElementById("lenovo-diag");
 function zeigeDiagnose(text) {
-  if (lenovoDiagEl) lenovoDiagEl.textContent = "Erkennung: " + text;
+  document.querySelectorAll(".modus-diag").forEach((el) => { el.textContent = "Erkennung: " + text; });
 }
 
 // ---------- Code-Formate je Scan-Modus ----------
 // Lenovo-Etiketten nutzen Code128; Code39 wird sicherheitshalber mit
 // freigeschaltet (manche Etikettenvarianten). QR bleibt dort aus, damit die
 // kleinen QR-Codes auf dem Etikett nicht dazwischenfunken.
+// Medion-Etiketten haben nur Code128 -> wie im Barcode-Modus nur dieses Format.
 function nativeFormateFuerModus() {
   if (scanModus === "qr") return ["qr_code"];
   if (scanModus === "lenovo") return ["code_128", "code_39", "code_93", "itf", "codabar"];
@@ -824,6 +865,29 @@ function html5FormateFuerModus() {
   if (scanModus === "qr") return [F.QR_CODE];
   if (scanModus === "lenovo") return [F.CODE_128, F.CODE_39, F.CODE_93, F.ITF, F.CODABAR];
   return [F.CODE_128];
+}
+
+// ---------- Kamera-Feinabstimmung (Fokus, Zoom) ----------
+// Dauer-Autofokus in allen Modi. Im Medion-Modus zusätzlich 2-fach-Zoom: Der
+// Barcode ist nur rund 2,5 cm breit. Ohne Zoom müsste man das Handy so nah
+// halten, dass die Kamera nicht mehr scharf stellt. Mit Zoom reicht ein
+// Abstand von 15–20 cm. Kann das Gerät das nicht (z. B. manche iPhones),
+// bleibt alles wie bisher.
+const MEDION_ZOOM = 2;
+async function kameraFeinabstimmen(faehigkeiten, anwenden) {
+  const f = faehigkeiten || {};
+  const wuensche = [];
+  let zoom = 0;
+  if (Array.isArray(f.focusMode) && f.focusMode.includes("continuous")) {
+    wuensche.push({ focusMode: "continuous" });
+  }
+  if (scanModus === "medion" && f.zoom && f.zoom.max > 1) {
+    zoom = Math.min(MEDION_ZOOM, f.zoom.max);
+    wuensche.push({ zoom: zoom });
+  }
+  if (!wuensche.length) return "";
+  try { await anwenden({ advanced: wuensche }); } catch (e) { return ""; }
+  return zoom ? " · Zoom " + zoom + "×" : "";
 }
 
 // ---------- Live-Scan (kontinuierlich, wie die Kamera-App) ----------
@@ -862,14 +926,14 @@ function verarbeiteLive(text, format) {
   if (!roh) return;
   const jetzt = Date.now();
 
-  // Lenovo-Modus: SN VOR der Mehrfach-Bestätigung herauslösen. So zählen
-  // Lesungen verschiedener Etiketten-Barcodes ((S)SN, SN, MTM.SN …) für
+  // Lenovo-/Medion-Modus: SN VOR der Mehrfach-Bestätigung herauslösen. So
+  // zählen Lesungen verschiedener Etiketten-Barcodes ((S)SN, SN, MTM.SN …) für
   // dieselbe SN zusammen. Codes ohne SN-Muster werden ebenfalls erst nach
   // GELESEN_NOETIG Lesungen gemeldet, damit die Statuszeile nicht flackert.
-  let lenovoAbgelehnt = false;
-  if (scanModus === "lenovo") {
-    const sn = extrahiereLenovoSN(roh);
-    if (sn) roh = sn; else lenovoAbgelehnt = true;
+  let snAbgelehnt = false;
+  if (istSnModus()) {
+    const sn = extrahiereSN(roh);
+    if (sn) roh = sn; else snAbgelehnt = true;
   }
 
   // Zähler zurücksetzen, wenn ein anderer Wert kommt oder die letzte gleiche
@@ -891,9 +955,9 @@ function verarbeiteLive(text, format) {
   kandidatWert = null;
   kandidatAnzahl = 0;
 
-  // Lenovo-Modus: Code enthält keine Seriennummer (z. B. WMAC) -> ignorieren.
-  if (lenovoAbgelehnt) {
-    zeigeStatus("Ignoriert – keine Lenovo-Seriennummer" + (format ? " (" + format + ")" : "") + ": " + roh, "info");
+  // Lenovo-/Medion-Modus: Code enthält keine Seriennummer (z. B. WMAC) -> ignorieren.
+  if (snAbgelehnt) {
+    zeigeStatus("Ignoriert – keine " + snHersteller() + "-Seriennummer" + (format ? " (" + format + ")" : "") + ": " + roh, "info");
     return;
   }
 
@@ -980,6 +1044,11 @@ document.getElementById("overlay-verwerfen").addEventListener("click", verwerfen
 
 const modusChipEl = document.getElementById("modus-chip");
 
+// Zusatz zur Statuszeile, wenn gezoomt wird: sonst hält man das Handy zu nah.
+function abstandsHinweis(zoomInfo) {
+  return zoomInfo ? " (Zoom aktiv, ca. 15–20 cm Abstand)" : "";
+}
+
 function zeigeUiAktiv() {
   btnStart.style.display = "none";
   btnStop.style.display = "block";
@@ -1010,13 +1079,18 @@ async function starteScan() {
       kameraStream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } }
       });
-      zeigeDiagnose("nativ · Formate: " + genutzteFormate.join(", "));
       videoEl.style.display = "block";
       videoEl.srcObject = kameraStream;
       await videoEl.play();
+      const spur = kameraStream.getVideoTracks()[0];
+      const zoomInfo = await kameraFeinabstimmen(
+        spur && spur.getCapabilities ? spur.getCapabilities() : null,
+        (c) => spur.applyConstraints(c)
+      );
+      zeigeDiagnose("nativ · Formate: " + genutzteFormate.join(", ") + zoomInfo);
       scanLaeuft = true;
       zeigeUiAktiv();
-      zeigeStatus("Kamera aktiv (nativ) – " + modusLabel() + " ins Bild halten.", "info");
+      zeigeStatus("Kamera aktiv (nativ) – " + modusLabel() + " ins Bild halten" + abstandsHinweis(zoomInfo) + ".", "info");
       detektorSchleife();
       return;
     } catch (err) {
@@ -1043,8 +1117,18 @@ async function starteScan() {
     // QR: quadratisches Suchfenster; Barcode: breites Fenster.
     // Lenovo: fast die ganze Breite nutzen, die langen Code128 (bis 20 Zeichen)
     // passen sonst nicht ins Fenster.
+    // Medion: schmales Fenster (55 % der Breite). Der kurze Barcode (8 Zeichen)
+    // wird von der Bibliothek nur gelesen, wenn er mindestens ca. 60 % der
+    // Fensterbreite füllt (mit einem Foto des Etiketts gemessen). In einem
+    // breiten Fenster müsste man das Handy dafür so nah halten, dass es nicht
+    // mehr scharf stellt.
     const qrbox = scanModus === "qr"
       ? { width: 240, height: 240 }
+      : scanModus === "medion"
+        ? (vw) => {
+            const breite = Math.max(160, Math.round(vw * 0.55));
+            return { width: breite, height: Math.round(breite * 0.5) };
+          }
       : scanModus === "lenovo"
         ? (vw, vh) => {
             // Höhe am sichtbaren (in der Höhe begrenzten) Kamerabereich ausrichten.
@@ -1066,9 +1150,17 @@ async function starteScan() {
                                           ? ergebnis.result.format.formatName : undefined),
       () => { /* Frames ohne Treffer bewusst ignorieren */ }
     );
+    let zoomInfo = "";
+    try {
+      zoomInfo = await kameraFeinabstimmen(
+        html5Scanner.getRunningTrackCapabilities(),
+        (c) => html5Scanner.applyVideoConstraints(c)
+      );
+    } catch (e) { /* Fähigkeiten nicht lesbar -> ohne Zoom weiter */ }
+    if (zoomInfo) zeigeDiagnose("Bibliothek · Formate: " + (html5Konfig.formatsToSupport || []).length + " 1D/2D" + zoomInfo);
     scanLaeuft = true;
     zeigeUiAktiv();
-    zeigeStatus("Kamera aktiv – " + modusLabel() + " ins Bild halten.", "info");
+    zeigeStatus("Kamera aktiv – " + modusLabel() + " ins Bild halten" + abstandsHinweis(zoomInfo) + ".", "info");
   } catch (err) {
     console.error("Live-Scan (Fallback) fehlgeschlagen:", err);
     zeigeStatus("Kamera konnte nicht gestartet werden (Berechtigung? HTTPS?). Foto-Scan oder manuell nutzen.", "fehler");
@@ -1110,10 +1202,10 @@ async function detektorSchleife() {
       // enthält – sonst würde z. B. die WMAC dauerhaft alle anderen verdecken.
       let wahl = treffer[0];
       let anzeige = wahl.rawValue;
-      if (scanModus === "lenovo") {
-        const mitSN = treffer.find((t) => extrahiereLenovoSN(t.rawValue));
+      if (istSnModus()) {
+        const mitSN = treffer.find((t) => extrahiereSN(t.rawValue));
         if (mitSN) wahl = mitSN;
-        const sn = extrahiereLenovoSN(wahl.rawValue);
+        const sn = extrahiereSN(wahl.rawValue);
         anzeige = sn ? sn : "keine SN: " + wahl.rawValue;
       }
       zeichneMarkierung({ cornerPoints: wahl.cornerPoints, boundingBox: wahl.boundingBox, rawValue: anzeige });
@@ -1227,10 +1319,10 @@ document.getElementById("btn-alle-loeschen").addEventListener("click", loescheAl
 const manuellInput = document.getElementById("manuell-input");
 function manuellHinzufuegen() {
   let wert = manuellInput.value;
-  // Lenovo-Modus: auch eingetippte/eingefügte Etikettenwerte auf die SN kürzen.
-  // Passt kein Muster, wird die Eingabe unverändert übernommen.
-  if (scanModus === "lenovo") {
-    const sn = extrahiereLenovoSN(wert);
+  // Lenovo-/Medion-Modus: auch eingetippte/eingefügte Etikettenwerte auf die SN
+  // kürzen (bzw. in Großbuchstaben). Passt kein Muster, bleibt die Eingabe wie sie ist.
+  if (istSnModus()) {
+    const sn = extrahiereSN(wert);
     if (sn) wert = sn;
   }
   erfasseSeriennummer(wert);
@@ -1248,8 +1340,8 @@ const filterHinweisEl = document.getElementById("filter-aktiv-hinweis");
 
 // Zeigt unter dem Feld an, welche Länge gerade gefordert ist.
 function aktualisiereFilterHinweis() {
-  if (scanModus === "lenovo") {
-    filterHinweisEl.textContent = "Im Lenovo-Modus nicht aktiv (SN ist immer 8 Zeichen).";
+  if (istSnModus()) {
+    filterHinweisEl.textContent = "Im " + snHersteller() + "-Modus nicht aktiv (SN ist immer 8 Zeichen).";
     return;
   }
   const beschr = beschreibeErlaubteLaenge();
@@ -1270,21 +1362,24 @@ laengeInput.addEventListener("input", filterAusFeldernUebernehmen);
 const btnModusBarcode = document.getElementById("btn-modus-barcode");
 const btnModusQr = document.getElementById("btn-modus-qr");
 const btnModusLenovo = document.getElementById("btn-modus-lenovo");
+const btnModusMedion = document.getElementById("btn-modus-medion");
 const lenovoHinweisEl = document.getElementById("lenovo-hinweis");
+const medionHinweisEl = document.getElementById("medion-hinweis");
 
-// Hebt den aktiven Modus-Button hervor und blendet den Lenovo-Hinweis ein/aus.
+// Hebt den aktiven Modus-Button hervor und blendet die Modus-Hinweise ein/aus.
 function aktualisiereModusButtons() {
-  const buttons = { barcode: btnModusBarcode, qr: btnModusQr, lenovo: btnModusLenovo };
+  const buttons = { barcode: btnModusBarcode, qr: btnModusQr, lenovo: btnModusLenovo, medion: btnModusMedion };
   for (const [modus, btn] of Object.entries(buttons)) {
     btn.classList.toggle("aktiv", scanModus === modus);
     btn.setAttribute("aria-pressed", String(scanModus === modus));
   }
   lenovoHinweisEl.hidden = scanModus !== "lenovo";
+  medionHinweisEl.hidden = scanModus !== "medion";
 }
 
 // Modus wechseln; läuft die Kamera bereits, wird sie mit neuem Format neu gestartet.
 async function setzeModus(neu) {
-  if (neu !== "barcode" && neu !== "qr" && neu !== "lenovo") return;
+  if (!MODI.includes(neu)) return;
   if (neu === scanModus) return;
   scanModus = neu;
   speichereModus();
@@ -1305,6 +1400,7 @@ async function setzeModus(neu) {
 btnModusBarcode.addEventListener("click", () => setzeModus("barcode"));
 btnModusQr.addEventListener("click", () => setzeModus("qr"));
 btnModusLenovo.addEventListener("click", () => setzeModus("lenovo"));
+btnModusMedion.addEventListener("click", () => setzeModus("medion"));
 
 // ---------- Service Worker registrieren (Offline-Betrieb) ----------
 // Funktioniert nur über HTTPS oder localhost.
