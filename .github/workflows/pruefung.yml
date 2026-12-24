@@ -1,0 +1,52 @@
+# Automatische Prüfung bei jeder hochgeladenen Änderung. Nur lesender Zugriff.
+name: Prüfung
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pruefung:
+    name: JavaScript, Dateien, Geheimnisse
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Prüfen
+        shell: node {0}
+        run: |
+          const fs = require('fs'), vm = require('vm'), { execFileSync } = require('child_process');
+          let fehler = 0;
+          const pruefe = (name, f) => { try { f(); console.log('OK      ' + name); } catch (e) { fehler = 1; console.log('::error::' + name + ': ' + e.message); } };
+          const lies = (f) => fs.readFileSync(f, 'utf8');
+          const da = (f) => { if (!fs.existsSync(f)) throw new Error('Datei fehlt: ' + f); };
+          const html = lies('index.html'), sw = lies('sw.js');
+          pruefe('sw.js: Syntax', () => new vm.Script(sw, { filename: 'sw.js' }));
+          pruefe('index.html: Syntax der Skripte', () => {
+            const s = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)];
+            if (!s.length) throw new Error('kein Skript gefunden');
+            s.forEach((m, i) => new vm.Script(m[1], { filename: 'Skript ' + (i + 1), lineOffset: html.slice(0, m.index).split('\n').length - 1 }));
+          });
+          pruefe('index.html: verknüpfte Dateien vorhanden, nichts von fremden Servern', () => {
+            const l = [...html.matchAll(/<(?:script|link|img)\b[^>]*?\b(?:src|href)="([^"]+)"/gi)].map((m) => m[1]);
+            for (const u of l) { if (/^(https?:)?\/\//.test(u)) throw new Error('fremde Adresse: ' + u); if (!/^(data:|#)/.test(u)) da(u.split(/[?#]/)[0]); }
+          });
+          pruefe('manifest.webmanifest: gültig, Symbole vorhanden', () => JSON.parse(lies('manifest.webmanifest')).icons.forEach((i) => da(i.src)));
+          pruefe('sw.js: alle Offline-Dateien vorhanden', () => {
+            const l = [...(sw.match(/APP_DATEIEN = \[([\s\S]*?)\]/) || ['', ''])[1].matchAll(/^\s*"([^"]+)"/gm)].map((m) => m[1]);
+            if (l.length < 2) throw new Error('Liste APP_DATEIEN nicht gefunden');
+            l.forEach((f) => da(f));
+          });
+          pruefe('Keine Geheimnisse', () => {
+            const muster = /BEGIN [A-Z ]*PRIVATE KEY|\bgh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{30}|\bAKIA[0-9A-Z]{16}\b|\b192\.168\.\d+\.\d+\b|[A-Za-z]:\\Users\\/;
+            const f = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter((n) => n && !/\.(png|min\.js)$/.test(n)).filter((n) => muster.test(lies(n)));
+            if (f.length) throw new Error('mögliches Geheimnis in ' + f.join(', '));
+          });
+          process.exit(fehler);
