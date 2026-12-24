@@ -1,8 +1,8 @@
 // Service Worker: macht die App offline nutzbar.
 // Strategie: App-Dateien beim Installieren cachen (cache-first),
-// alles andere (z. B. die Scan-Bibliothek vom CDN) zur Laufzeit nachcachen.
+// alles andere zur Laufzeit nachcachen.
 
-const CACHE = "seriennr-scanner-v8";
+const CACHE = "seriennr-scanner-v9";
 
 // Lokale App-Dateien, die fest mitgecacht werden.
 const APP_DATEIEN = [
@@ -19,7 +19,7 @@ const APP_DATEIEN = [
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE).then((cache) =>
-      // Einzeln hinzufügen, damit ein fehlschlagender CDN-Eintrag
+      // Einzeln hinzufügen, damit ein einzelner fehlender Eintrag
       // nicht die ganze Installation abbricht.
       Promise.all(
         APP_DATEIEN.map((url) =>
@@ -49,9 +49,12 @@ self.addEventListener("fetch", (event) => {
       if (treffer) return treffer;
       return fetch(event.request)
         .then((antwort) => {
-          // Erfolgreiche Antworten zur Laufzeit in den Cache aufnehmen.
-          const kopie = antwort.clone();
-          caches.open(CACHE).then((cache) => cache.put(event.request, kopie).catch(() => {}));
+          // Nur erfolgreiche Antworten zur Laufzeit in den Cache aufnehmen. Eine
+          // gespeicherte Fehlerseite (404/500) käme sonst immer wieder.
+          if (antwort.ok) {
+            const kopie = antwort.clone();
+            caches.open(CACHE).then((cache) => cache.put(event.request, kopie).catch(() => {}));
+          }
           return antwort;
         })
         .catch(() => treffer); // offline und nicht im Cache -> nichts

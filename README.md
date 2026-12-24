@@ -5,19 +5,25 @@ Lenovo- oder Medion-Kartonetikett) oder manueller Eingabe. Einträge werden
 fortlaufend nummeriert, lokal im Browser gespeichert (localStorage) und können
 als CSV exportiert werden.
 
-## Scan-Modi
+## Automatische Erkennung
 
-| Modus | Liest | Ergebnis |
-|---|---|---|
-| Barcode | Code128 | der Inhalt des Barcodes, optional mit Längen-Filter |
-| QR-Code | QR | der Inhalt des QR-Codes, optional mit Längen-Filter |
-| Lenovo-SN | alle Barcodes des Lenovo-Kartonetiketts ((S)SN, SN.MO, MTM.SN, SN) | die 8-stellige Seriennummer; WMAC u. a. werden ignoriert |
-| Medion-SN | den Code128 unter „S/N“ auf dem Medion-Karton (z. B. Modell E126_IDN126) | die 8-stellige Seriennummer, z. B. `LADBN71E`; andere Codes werden ignoriert |
+Es muss nichts eingestellt werden. Die App liest Code128-Barcodes und QR-Codes
+und entscheidet selbst, was davon die Seriennummer ist:
 
-Im Medion-Modus zoomt die Kamera 2-fach heran, wenn das Handy es unterstützt
-(Android/Chrome; bei iPhones meist nicht). Der Barcode ist nur rund 2,5 cm
-breit. Mit Zoom reicht ein Abstand von 15–20 cm, in dem die Kamera noch scharf
+| Code im Bild | Verhalten |
+|---|---|
+| Medion-Karton (Code128 mit der „S/N“, 8 Zeichen, z. B. `LADBN71E`) | wird sofort vorgeschlagen |
+| Lenovo-Karton ((S)SN, SN.MO, MTM.SN, SN) | die 8-stellige Seriennummer wird herausgelöst und sofort vorgeschlagen; der ganze Barcode steht als Hinweis dabei |
+| anderer Barcode oder QR-Code | wird erst nach 1,5 Sekunden ruhigem Halten vorgeschlagen, und nur wenn keine Seriennummer im Bild ist |
+| MAC-Adresse (WMAC) | wird ignoriert |
+
+Übernommen wird ein Code immer erst mit „Übernehmen“. Unter „Erweitert“ lässt
+sich für andere Codes eine genaue Zeichenlänge verlangen. Dort stehen auch
+Angaben zur verwendeten Kamera (Autofokus, Zoom), falls ein Handy nicht scharf
 stellt.
+
+Die Kamera zoomt 2-fach heran, wenn das Handy es unterstützt. Ein Abstand von
+etwa 15–20 cm passt dann meist.
 
 ## Online nutzen
 
@@ -36,7 +42,7 @@ jeweiligen Geräts gespeichert und werden nicht an einen Server übertragen.
 | Datei | Zweck |
 |---|---|
 | `index.html` | gesamte App (Oberfläche + Logik) |
-| `html5-qrcode.min.js` | Scan-Bibliothek (Fallback, wenn der Browser keinen `BarcodeDetector` hat, z. B. iOS) |
+| `html5-qrcode.min.js` | Decoder für Browser ohne eingebaute Barcode-Erkennung (`BarcodeDetector`), z. B. iOS |
 | `sw.js` | Service Worker für den Offline-Betrieb |
 | `manifest.webmanifest` | PWA-Manifest (installierbar am Startbildschirm) |
 | `icon-192.png`, `icon-512.png` | App-Icons |
